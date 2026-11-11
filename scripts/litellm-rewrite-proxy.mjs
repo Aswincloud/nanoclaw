@@ -209,12 +209,16 @@ const server = http.createServer((req, res) => {
   req.on('end', async () => {
     let body = Buffer.concat(reqChunks);
 
-    // Only litellm mode needs request-body model rewriting.
-    if (UPSTREAM_MODE === 'litellm') {
-      const ct = req.headers['content-type'] || '';
-      if (ct.includes('json') && body.length > 0) {
-        body = Buffer.from(prefixModel(body.toString('utf8')), 'utf8');
-      }
+    // litellm mode restores provider prefixes; anthropic-oauth mode strips the
+    // `anthropic/` prefix the agent's settings carry for LiteLLM, so the same
+    // settings work in both modes (Anthropic-direct 404s on prefixed names).
+    const ct = req.headers['content-type'] || '';
+    if (ct.includes('json') && body.length > 0) {
+      const s = body.toString('utf8');
+      body = Buffer.from(
+        UPSTREAM_MODE === 'litellm' ? prefixModel(s) : s.replace(/"model"\s*:\s*"anthropic\/([^"]+)"/g, '"model":"$1"'),
+        'utf8',
+      );
     }
 
     const headers = { ...req.headers };
