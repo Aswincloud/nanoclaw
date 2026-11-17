@@ -30,15 +30,14 @@ export function createSlackBotAllowlistPolicy(pairs: Set<string>): SlackBotInbou
   return {
     decideBotInbound({ platformId, botId }) {
       const channel = platformId.replace(/^slack:/, '');
-      return pairs.has(`${channel}:${botId}`)
-        ? { action: 'admit' }
-        : { action: 'drop', reason: 'not in SLACK_BOT_ALLOWLIST' };
+      if (!pairs.has(`${channel}:${botId}`)) return { action: 'drop', reason: 'not in SLACK_BOT_ALLOWLIST' };
+      log.info('Slack bot message admitted by SLACK_BOT_ALLOWLIST', { platformId, botId });
+      return { action: 'admit' };
     },
   };
 }
 
+// No log here: this runs on barrel import, and setup scripts that import the
+// barrel print machine-readable results on stdout.
 const allowlist = parseSlackBotAllowlist(readEnvFile(['SLACK_BOT_ALLOWLIST']).SLACK_BOT_ALLOWLIST);
-if (allowlist.size > 0) {
-  setBotInboundPolicy(createSlackBotAllowlistPolicy(allowlist));
-  log.info('Slack bot allowlist installed', { pairs: [...allowlist] });
-}
+if (allowlist.size > 0) setBotInboundPolicy(createSlackBotAllowlistPolicy(allowlist));
